@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SDGs 不塑永續-淨灘</title>
+<style>
+:root{
+  --sand:#f2d6a9;
+  --sea:#5ec0e4;
+  --sunset:#ff9966;
+  --accent:#0b6b6f;
+  font-family:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Helvetica Neue",Arial;
+}
+html,body{height:100%;margin:0}
+body{
+  background:linear-gradient(to bottom,var(--sunset) 0%,var(--sea) 50%,var(--sand) 50% 100%);
+  overflow:hidden;
+}
+
+/* Sky */
+.sky-area{position:fixed;left:0;right:0;top:0;height:50%;pointer-events:none;overflow:hidden}
+.cloud{position:absolute;background:rgba(255,255,255,0.7);border-radius:50%;filter:blur(6px);opacity:0.85;animation:cloudMove linear infinite}
+.cloud.c1{width:220px;height:60px;left:0%;top:8%;animation-duration:80s}
+.cloud.c2{width:160px;height:50px;left:20%;top:6%;animation-duration:60s}
+.cloud.c3{width:200px;height:60px;left:40%;top:14%;animation-duration:100s}
+@keyframes cloudMove{0%{transform:translateX(-10%)}100%{transform:translateX(110%)}}
+
+/* Waves */
+.waves{position:absolute;left:0;right:0;top:40%;height:20%;pointer-events:none}
+.wave{position:absolute;left:-10%;right:-10%;height:100%;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,0.2),transparent 40%);opacity:0.6;filter:blur(18px);animation:float 8s linear infinite}
+.wave:nth-child(2){animation-duration:10s;opacity:0.45;filter:blur(22px);top:10%}
+@keyframes float{0%{transform:translateX(-5%)}50%{transform:translateX(5%)}100%{transform:translateX(-5%)}}
+
+/* Header & Score */
+header{position:fixed;left:16px;top:12px;font-weight:800;font-size:28px;color:var(--accent);text-shadow:0 1px 0 rgba(255,255,255,0.5)}
+.scorebox{position:fixed;right:16px;top:12px;text-align:right;color:#064046;font-weight:700}
+.scorebox .score{font-size:18px}
+.scorebox .collected{font-size:13px;color:#044}
+
+/* Play Area & Trash */
+.play-area{position:relative;width:100%;height:100vh}
+.trash{position:absolute;cursor:pointer;user-select:none;transition:transform 250ms ease,opacity 300ms ease;display:flex;align-items:center;justify-content:center}
+.trash.small{font-size:20px}
+.trash.medium{font-size:28px}
+.trash.large{font-size:40px}
+.trash.collected{transform:scale(0.6) rotate(0deg) translateY(-20px);opacity:0.2}
+
+/* Overlay */
+.overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.4)}
+.dialog{background:white;border-radius:12px;padding:24px 28px;min-width:280px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,0.3)}
+.dialog h2{margin:0 0 8px;font-size:20px}
+.dialog p{margin:0 0 16px}
+.btn{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+.btn.secondary{background:#ccc;color:#222;margin-left:8px}
+.hint{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(255,255,255,0.7);padding:6px 10px;border-radius:999px;font-size:13px}
+
+/* Shoreline & Boat */
+.shoreline{position:absolute;bottom:10%;left:0;width:100%;height:3%;background:linear-gradient(to top,var(--sand) 0%,transparent 100%);z-index:2}
+.boat{position:absolute;bottom:12%;left:60%;width:80px;height:40px;z-index:3;}
+.boat svg{width:100%;height:100%}
+
+@media(max-width:520px){header{font-size:20px}.scorebox{font-size:12px}}
+</style>
+</head>
+<body>
+
+<!-- Sky and Clouds -->
+<div class="sky-area" id="skyArea">
+  <div class="cloud c1"></div>
+  <div class="cloud c2"></div>
+  <div class="cloud c3"></div>
+</div>
+
+<!-- Waves -->
+<div class="waves" aria-hidden="true">
+  <div class="wave"></div>
+  <div class="wave"></div>
+</div>
+
+<!-- Shoreline & Boat -->
+<div class="shoreline"></div>
+<div class="boat">
+  <svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg">
+    <polygon points="0,50 100,50 80,20 20,20" fill="#654321" />
+    <rect x="45" y="0" width="10" height="20" fill="#222" />
+  </svg>
+</div>
+
+<!-- Header & Score -->
+<header>SDGs 不塑永續-淨灘</header>
+<div class="scorebox">
+  <div class="score">分數: <span id="score">0</span></div>
+  <div class="collected">已撿: <span id="count">0</span>/50</div>
+</div>
+
+<!-- Play Area -->
+<main class="play-area" id="playArea"></main>
+<div class="hint">點擊垃圾來撿起它，每種垃圾分數不同。全部撿完會顯示任務成功。</div>
+
+<!-- Overlay -->
+<div class="overlay" id="overlay">
+  <div class="dialog" id="dialog">
+    <h2 id="dialogTitle">任務成功</h2>
+    <p id="dialogMsg">恭喜！你已清理海灘。</p>
+    <div>
+      <button class="btn" id="nextBtn">前往下一關</button>
+      <button class="btn secondary" id="restartBtn">重新開始</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Config & Elements
+const TOTAL=50, playArea=document.getElementById('playArea'), scoreEl=document.getElementById('score'), countEl=document.getElementById('count'), overlay=document.getElementById('overlay'), dialogTitle=document.getElementById('dialogTitle'), dialogMsg=document.getElementById('dialogMsg'), nextBtn=document.getElementById('nextBtn'), restartBtn=document.getElementById('restartBtn'), skyArea=document.getElementById('skyArea');
+
+// Trash Types
+const TYPES=[
+  {name:'保特瓶',icon:'🥤',size:'small',points:5},
+  {name:'紙類',icon:'📄',size:'small',points:4},
+  {name:'餐盒',icon:'🍱',size:'medium',points:10},
+  {name:'塑膠袋',icon:'🛍️',size:'medium',points:8},
+  {name:'保麗龍',icon:'🧽',size:'medium',points:12},
+  {name:'飲料杯',icon:'🥤',size:'small',points:6},
+  {name:'漂流垃圾',icon:'🪵',size:'large',points:18}
+];
+
+let score=0, collected=0;
+const rand=(min,max)=>Math.random()*(max-min)+min;
+
+function createItems(){playArea.innerHTML=''; score=0; collected=0; updateHUD(); const areaW=window.innerWidth, areaH=window.innerHeight, minY=Math.floor(areaH*0.52), maxY=Math.floor(areaH*0.9); const placed=[]; for(let i=0;i<TOTAL;i++){const t=TYPES[Math.floor(Math.random()*TYPES.length)]; const el=document.createElement('div'); el.className=`trash ${t.size}`; el.setAttribute('data-points',t.points); el.setAttribute('data-name',t.name); el.setAttribute('role','button'); el.setAttribute('tabindex','0'); el.innerText=t.icon; let x=0,y=0,attempts=0; do{x=rand(10,areaW-60);y=rand(minY,maxY);attempts++;}while(placed.some(p=>Math.hypot(p.x-x,p.y-y)<48)&&attempts<40); placed.push({x,y}); el.style.left=x+'px'; el.style.top=y+'px'; el.style.transform=`rotate(${Math.floor(rand(-70,70))}deg)`; el.addEventListener('click',onPick); el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')onPick.call(el,e)}); playArea.appendChild(el);}}
+function onPick(e){if(this.classList.contains('collected')) return; const pts=parseInt(this.getAttribute('data-points')||0,10); score+=pts; collected++; updateHUD(); this.classList.add('collected'); this.style.transition='transform 400ms cubic-bezier(.2,.8,.2,1), opacity 400ms'; this.style.transform+=' scale(0.6) translateY(-12px)'; setTimeout(()=>{this.style.opacity='0'},380); const pop=document.createElement('div'); pop.innerText=`+${pts}`; pop.style.position='fixed'; pop.style.left=(this.getBoundingClientRect().left+8)+'px'; pop.style.top=(this.getBoundingClientRect().top-10)+'px'; pop.style.fontWeight='700'; pop.style.color='#044'; pop.style.zIndex=9999; document.body.appendChild(pop); pop.animate([{transform:'translateY(0) opacity(1)'},{transform:'translateY(-24px) opacity(0)'}],{duration:800,easing:'ease-out'}); setTimeout(()=>pop.remove(),900); if(collected>=TOTAL) endGame();}
+function updateHUD(){scoreEl.innerText=score; countEl.innerText=collected;}
+function endGame(){dialogTitle.innerText='任務成功'; dialogMsg.innerText=`你總共獲得 ${score} 分，已清理 ${collected} 件垃圾！`; overlay.style.display='flex';}
+nextBtn.addEventListener('click',()=>{dialogTitle.innerText='下一關暫未實作'; dialogMsg.innerText='恭喜通關！下一關功能可由設計者補上。'; nextBtn.style.display='none'; setTimeout(()=>{overlay.style.display='none'; restart(); nextBtn.style.display='inline-block';},1200);});
+restartBtn.addEventListener('click',()=>{overlay.style.display='none'; restart();});
+function restart(){createItems();}
+
+// Seagulls
+function createSeagullElement(){const wrap=document.createElement('div');wrap.className='seagull-wrap';wrap.style.position='absolute';wrap.style.top=rand(4,28)+'vh';wrap.style.left='-20vw';wrap.style.width='80px';wrap.style.height='50px';wrap.style.zIndex=5;wrap.innerHTML=`<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M0,40 Q30,10 60,40 Q90,10 120,40" stroke="white" fill="none" stroke-width="4"/></svg>`;return wrap;}
+function spawnSeagull(){const el=createSeagullElement();skyArea.appendChild(el);const duration=rand(8000,15000); el.animate([{transform:'translateX(0) translateY(0)'},{transform:`translateX(140vw) translateY(${rand(-10,10)}vh)`}],{duration:duration,iterations:1,easing:'linear'}).onfinish=()=>el.remove();}
+setInterval(()=>{if(Math.random()<0.7)spawnSeagull()},4000);
+
+// Initialize
+window.addEventListener('resize',()=>{});
+createItems();
+</script>
+</body>
+</html>
